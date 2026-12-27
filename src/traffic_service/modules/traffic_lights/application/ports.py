@@ -26,7 +26,13 @@ class TrafficLightRepository(Protocol):
         """Return some of the lights in creation order, and how many exist."""
 
     def update(self, light: TrafficLight, expected_state: LightState) -> bool:
-        """Atomically save the light only if its stored state is still expected_state.
+        """Atomically save the state only if the stored one is still expected_state.
 
         Return whether it was saved.
         """
+
+    def rename(self, light_id: UUID, name: str) -> bool:
+        """Save only the name. Return False if the light does not exist."""
+
+    def delete(self, light_id: UUID) -> bool:
+        """Remove the light for good. Return False if it does not exist."""

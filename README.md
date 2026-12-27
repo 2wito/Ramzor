@@ -1,9 +1,11 @@
 # Smart Traffic Lights
 
-A small service for creating traffic lights, viewing them and changing their state. It
-has an HTTP API and a minimal web page, and stores its data in a SQLite file.
+A small service for creating, naming, viewing and deleting traffic lights, and changing
+their state. It has an HTTP API and a minimal web page, and stores its data in a SQLite
+file.
 
 - Every light has a unique ID (UUID) created by the server, and starts at `red`.
+- Every light has a name of 1 to 50 characters, which can be changed. Names may repeat.
 - States change only in this order: `red` → `green` → `yellow` → `red`.
 - Unknown colors, malformed IDs and forbidden changes are refused, and nothing is saved.
 
@@ -63,7 +65,8 @@ Set these environment variables before starting:
 
 ## Screenshots
 
-The page offers one button per light, for the next allowed color only. It follows the
+Each light has a button for the next allowed color only, and can be renamed or deleted.
+Deleting asks for confirmation, because it cannot be undone. The page follows the
 system's light or dark theme and fits narrow screens.
 
 <img src="docs/images/ui-dark.png" alt="The web page in dark mode on a narrow screen" width="420">
@@ -126,25 +129,30 @@ src/traffic_service/
 
 | Action | Request | Success | Errors |
 |---|---|---|---|
-| Create | `POST /traffic-lights` | 201 | |
+| Create | `POST /traffic-lights` | 201 | 400, 422 |
 | List | `GET /traffic-lights?limit=50&offset=0` | 200 | 422 |
 | Get one | `GET /traffic-lights/{id}` | 200 | 404, 422 |
 | Change state | `PATCH /traffic-lights/{id}/state` | 200 | 400, 404, 409, 422 |
+| Rename | `PATCH /traffic-lights/{id}/name` | 200 | 400, 404, 422 |
+| Delete | `DELETE /traffic-lights/{id}` | 204 | 404, 422 |
 
 Example, in PowerShell:
 
 ```powershell
 $url = "http://127.0.0.1:8000/traffic-lights"
-$light = Invoke-RestMethod -Method Post $url
+$light = Invoke-RestMethod -Method Post $url -ContentType "application/json" -Body '{"name": "Main St."}'
 Invoke-RestMethod -Method Patch "$url/$($light.id)/state" -ContentType "application/json" -Body '{"state": "green"}'
+Invoke-RestMethod -Method Patch "$url/$($light.id)/name" -ContentType "application/json" -Body '{"name": "Herzl St."}'
 (Invoke-RestMethod $url).items
+Invoke-RestMethod -Method Delete "$url/$($light.id)"
 ```
 
 The list comes in pages, in creation order. `limit` is 1 to 100 (50 by default), `offset`
-is how many lights to skip, and `total` tells how many exist:
+is how many lights to skip, and `total` tells how many exist. If lights are deleted while
+you go through the pages, later ones move back, so one may be missed:
 
 ```json
-{"items": [{"id": "7e8da2c0-…", "state": "red"}], "total": 120}
+{"items": [{"id": "7e8da2c0-…", "name": "Main St.", "state": "red"}], "total": 120}
 ```
 
 Every error has the same shape:
@@ -162,6 +170,7 @@ Every error has the same shape:
 | 409 | `invalid_state_transition` | The color order does not allow the change |
 | 409 | `concurrent_state_change` | Another request changed the light at the same moment |
 | 413 | `body_too_large` | The body is over 16 KB |
+| 422 | `invalid_name` | The name is empty, too long or has line breaks |
 | 422 | `validation_error` | Unknown color, malformed ID, or a missing or extra field |
 | 429 | `rate_limited` | Too many requests from this address |
 | 500 | `internal_error` | Unexpected failure. Details go to the log only |
@@ -175,6 +184,8 @@ Every error has the same shape:
 - A change is saved only if the light is still in the state that was read, so two
   simultaneous requests cannot break the color order.
 - A client gets a success answer only after its data is committed.
+- A database from before lights had names is upgraded at startup, in one transaction.
+  Its lights are kept and named by their order.
 - SQL always uses parameters, and corrupt rows are reported instead of returned.
 
 **Abuse and overload**
@@ -202,8 +213,8 @@ The work was planned first, then done in small steps, each one approved before t
 6. Consistent error handling
 7. Architecture tests and documentation
 
-After that came a QA round, the web page, the write queue with load and abuse tests, and
-pagination.
+After that came a QA round, the web page, the write queue with load and abuse tests,
+pagination, and then names and deletion.
 
 In every step the tests were written first and seen to fail, then the smallest code that
 passes them was added, and the whole suite ran again. Performance changes were chosen by
@@ -211,25 +222,26 @@ measuring alternatives. The project was built together with Claude Code.
 
 ## What was tested
 
-The suite has 167 automated tests:
+The suite has 211 automated tests:
 
 | Area | Tests | Covers |
 |---|---|---|
-| `tests/unit` | 45 | All 9 color combinations, use cases, settings |
-| `tests/integration` | 49 | SQLite and the write queue. The in-memory and SQLite repositories pass the same contract |
-| `tests/api` | 62 | Every operation and error over HTTP, pagination, protections, web page |
+| `tests/unit` | 66 | All 9 color combinations, names, use cases, settings |
+| `tests/integration` | 60 | SQLite, its upgrade, and the write queue. The in-memory and SQLite repositories pass the same contract |
+| `tests/api` | 74 | Every operation and error over HTTP, pagination, protections, web page |
 | `tests/*.py` | 11 | Import rules between layers, package structure |
 
 Separate checks, run by hand against a real local server and not part of the suite:
 
 - **Hostile input:** SQL injection attempts, broken JSON, huge bodies, unusual IDs, invalid encodings.
-- **Concurrency:** 300 parallel creates and 300 parallel changes on one light.
+- **Concurrency:** 300 parallel creates, 300 parallel changes on one light, and lights
+  renamed or deleted at the same moment.
 - **Failures:** a locked database, corrupt rows, a missing table, and killing the server
   under load. No acknowledged light was lost.
 - **Abuse:** a flood from 48 clients, 40 MB bodies, 300 half-open connections, 200,000 stored lights.
 - **Test quality:** the code was broken on purpose in dozens of ways to confirm that the
-  tests notice. Two gaps were found this way: one led to a new test, the other to
-  removing unneeded code.
+  tests notice. Each gap found this way led to a better test, or to removing unneeded
+  code.
 - **Web page:** in a real browser, with an outdated page, a lost connection, and a flood.
 
 ## What was improved

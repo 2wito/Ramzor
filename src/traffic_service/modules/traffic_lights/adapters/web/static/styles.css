@@ -73,17 +73,20 @@ button:disabled {
   opacity: 0.55;
 }
 
-.add {
+.add,
+.main {
   background: var(--ink);
   color: var(--sky);
 }
 
-.add:hover:not(:disabled) {
+.add:hover:not(:disabled),
+.main:hover:not(:disabled) {
   background: transparent;
   color: var(--ink);
 }
 
 .message {
+  overflow-wrap: anywhere;
   min-height: 1.5rem;
   margin: 1rem 0;
   font-weight: 600;
@@ -101,7 +104,7 @@ button:disabled {
 .street {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-  gap: 3rem 1.5rem;
+  gap: 2.5rem 0.7rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -117,6 +120,7 @@ button:disabled {
 }
 
 .light {
+  padding: 0.4rem;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -173,6 +177,7 @@ button:disabled {
 }
 
 .sign {
+  flex-grow: 1;
   width: 100%;
   max-width: 11rem;
   margin-bottom: 0.75rem;
@@ -191,6 +196,7 @@ button:disabled {
 }
 
 .sign h2 {
+  overflow-wrap: anywhere;
   font-size: 1.15rem;
 }
 
@@ -202,4 +208,67 @@ button:disabled {
 .change {
   width: 100%;
   max-width: 11rem;
+}
+
+.extra {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.extra button {
+  padding: 0 0.6rem;
+  border-color: transparent;
+  font-size: 0.95rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+dialog {
+  width: min(26rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+  border: 3px solid var(--ink);
+  border-radius: 0.6rem;
+  background: var(--sky);
+  color: var(--ink);
+}
+
+dialog::backdrop {
+  background: rgb(10 20 25 / 60%);
+}
+
+dialog h2 {
+  margin: 0 0 1rem;
+  font-size: 1.4rem;
+  overflow-wrap: anywhere;
+}
+
+dialog input {
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  padding: 0 0.75rem;
+  border: 2px solid var(--ink);
+  border-radius: 0.4rem;
+  background: Canvas;
+  color: CanvasText;
+  font: inherit;
+}
+
+dialog input:focus-visible {
+  outline: 3px solid var(--sign);
+  outline-offset: 2px;
+}
+
+.choices {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.danger {
+  border-color: #b3261e;
+  background: #b3261e;
+  color: #fff;
 }

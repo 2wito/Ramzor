@@ -11,7 +11,7 @@ URL = "/traffic-lights"
 
 
 def create_light(client) -> dict:
-    return client.post(URL).json()
+    return client.post(URL, json={"name": "Main"}).json()
 
 
 def change_state(client, light_id, state):
@@ -19,11 +19,11 @@ def change_state(client, light_id, state):
 
 
 def test_create_returns_a_red_light(client) -> None:
-    response = client.post(URL)
+    response = client.post(URL, json={"name": "Main"})
 
     assert response.status_code == 201
     body = response.json()
-    assert set(body) == {"id", "state"}
+    assert set(body) == {"id", "name", "state"}
     assert UUID(body["id"])
     assert body["state"] == "red"
 
@@ -86,7 +86,7 @@ def test_change_state_through_the_full_cycle(client) -> None:
     for state in ("green", "yellow", "red"):
         response = change_state(client, light_id, state)
         assert response.status_code == 200
-        assert response.json() == {"id": light_id, "state": state}
+        assert response.json() == {"id": light_id, "name": "Main", "state": state}
         assert client.get(f"{URL}/{light_id}").json()["state"] == state
 
 
@@ -149,3 +149,74 @@ def test_apps_are_isolated(client, tmp_path) -> None:
 
     with TestClient(create_app(tmp_path / f"{uuid4()}.db")) as other:
         assert other.get(URL).json()["items"] == []
+
+
+def test_create_with_a_name(client) -> None:
+    response = client.post(URL, json={"name": "  רחוב הרצל 5 "})
+
+    assert response.status_code == 201
+    assert response.json()["name"] == "רחוב הרצל 5"
+
+
+def test_rename(client) -> None:
+    light = create_light(client)
+
+    response = client.patch(f"{URL}/{light['id']}/name", json={"name": "New"})
+
+    assert response.status_code == 200
+    assert response.json() == light | {"name": "New"}
+    assert client.get(f"{URL}/{light['id']}").json()["name"] == "New"
+
+
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        ({"name": "  "}, "invalid_name"),
+        ({"name": "x" * 51}, "invalid_name"),
+        ({"name": "a\nb"}, "invalid_name"),
+        ({"name": None}, "validation_error"),
+        ({"name": 5}, "validation_error"),
+        ({}, "validation_error"),
+        ({"name": "New", "state": "green"}, "validation_error"),
+    ],
+)
+def test_invalid_name_changes_nothing(client, body, code) -> None:
+    light = create_light(client)
+
+    for response in (
+        client.post(URL, json=body),
+        client.patch(f"{URL}/{light['id']}/name", json=body),
+    ):
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == code
+    assert client.get(URL).json() == {"items": [light], "total": 1}
+
+
+def test_create_without_a_body_is_rejected(client) -> None:
+    assert client.post(URL).status_code == 422
+
+
+def test_delete(client) -> None:
+    light, other = create_light(client), create_light(client)
+    url = f"{URL}/{light['id']}"
+
+    response = client.delete(url)
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert client.get(URL).json() == {"items": [other], "total": 1}
+    for repeated in (
+        client.delete(url),
+        client.get(url),
+        client.patch(f"{url}/name", json={"name": "New"}),
+        change_state(client, light["id"], "green"),
+    ):
+        assert repeated.status_code == 404
+        assert repeated.json()["error"]["code"] == "traffic_light_not_found"
+
+
+def test_delete_from_another_site_is_refused(client) -> None:
+    url = f"{URL}/{create_light(client)['id']}"
+
+    assert client.delete(url, headers={"Origin": "https://evil.example"}).status_code == 403
+    assert client.get(url).status_code == 200

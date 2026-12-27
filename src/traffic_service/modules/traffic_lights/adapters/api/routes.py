@@ -11,6 +11,7 @@ from ...application.service import TrafficLightService
 from ...domain.models import TrafficLight
 from .schemas import (
     ChangeStateRequest,
+    NameRequest,
     TrafficLightPageResponse,
     TrafficLightResponse,
 )
@@ -31,10 +32,13 @@ def create_router(service: TrafficLightService) -> APIRouter:
     router = APIRouter(prefix="/traffic-lights", tags=["traffic lights"])
 
     @router.post(
-        "", response_model=TrafficLightResponse, status_code=status.HTTP_201_CREATED
+        "",
+        response_model=TrafficLightResponse,
+        status_code=status.HTTP_201_CREATED,
+        responses=INVALID,
     )
-    def create_traffic_light() -> TrafficLight:
-        return service.create()
+    def create_traffic_light(body: NameRequest) -> TrafficLight:
+        return service.create(body.name)
 
     @router.get("", response_model=TrafficLightPageResponse, responses=INVALID)
     def list_traffic_lights(
@@ -59,5 +63,21 @@ def create_router(service: TrafficLightService) -> APIRouter:
         light_id: UUID, body: ChangeStateRequest
     ) -> TrafficLight:
         return service.change_state(light_id, body.state)
+
+    @router.patch(
+        "/{light_id}/name",
+        response_model=TrafficLightResponse,
+        responses=NOT_FOUND | INVALID,
+    )
+    def rename_traffic_light(light_id: UUID, body: NameRequest) -> TrafficLight:
+        return service.rename(light_id, body.name)
+
+    @router.delete(
+        "/{light_id}",
+        status_code=status.HTTP_204_NO_CONTENT,
+        responses=NOT_FOUND | INVALID,
+    )
+    def delete_traffic_light(light_id: UUID) -> None:
+        service.delete(light_id)
 
     return router

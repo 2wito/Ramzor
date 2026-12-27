@@ -1,5 +1,6 @@
 """In-memory test doubles for the application ports."""
 
+from dataclasses import replace
 from uuid import UUID
 
 from traffic_service.modules.traffic_lights.application.ports import TrafficLightPage
@@ -30,5 +31,14 @@ class InMemoryTrafficLightRepository:
         stored = self._lights.get(light.id)
         if stored is None or stored.state is not expected_state:
             return False
-        self._lights[light.id] = light
+        self._lights[light.id] = replace(stored, state=light.state)
         return True
+
+    def rename(self, light_id: UUID, name: str) -> bool:
+        if light_id not in self._lights:
+            return False
+        self._lights[light_id] = replace(self._lights[light_id], name=name)
+        return True
+
+    def delete(self, light_id: UUID) -> bool:
+        return self._lights.pop(light_id, None) is not None

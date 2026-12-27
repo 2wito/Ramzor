@@ -24,7 +24,7 @@ def assert_error(response, status, code) -> None:
 
 
 def patch_url(client) -> str:
-    return f"{URL}/{client.post(URL).json()['id']}/state"
+    return f"{URL}/{client.post(URL, json={"name": "Main"}).json()['id']}/state"
 
 
 @pytest.mark.parametrize("in_chunks", [False, True])
@@ -80,12 +80,12 @@ def test_client_that_disconnects_mid_body_is_ignored() -> None:
 
 @pytest.mark.parametrize("origin", ["https://evil.example", "null", "http://testserver:99"])
 def test_write_from_another_site_is_refused(client, origin) -> None:
-    assert_error(client.post(URL, headers={"Origin": origin}), 403, "foreign_origin")
+    assert_error(client.post(URL, json={"name": "Main"}, headers={"Origin": origin}), 403, "foreign_origin")
     assert client.get(URL).json()["items"] == []
 
 
 def test_own_page_and_reads_are_allowed(client) -> None:
-    assert client.post(URL, headers={"Origin": "http://testserver"}).status_code == 201
+    assert client.post(URL, json={"name": "Main"}, headers={"Origin": "http://testserver"}).status_code == 201
     assert client.get(URL, headers={"Origin": "https://other.example"}).status_code == 200
 
 
@@ -136,7 +136,7 @@ def test_busy_storage_is_a_temporary_error(client, monkeypatch) -> None:
 
     monkeypatch.setattr(SqliteWriteQueue, "run", busy)
 
-    response = client.post(URL)
+    response = client.post(URL, json={"name": "Main"})
 
     assert_error(response, 503, "storage_busy")
     assert response.headers["retry-after"] == "1"

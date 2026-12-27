@@ -26,7 +26,7 @@ def assert_error(response, status: int, code: str) -> str:
 
 
 def create_light(client) -> dict:
-    return client.post(URL).json()
+    return client.post(URL, json={"name": "Main"}).json()
 
 
 def change_state(client, light_id, state):

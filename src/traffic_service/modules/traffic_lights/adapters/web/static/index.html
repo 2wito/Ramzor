@@ -22,6 +22,29 @@
       <button id="more" class="more" type="button" hidden></button>
     </main>
 
+    <dialog id="name-dialog" aria-labelledby="name-title">
+      <form method="dialog">
+        <h2 id="name-title"></h2>
+        <label for="name-input">שם הרמזור</label>
+        <input id="name-input" type="text" maxlength="50" autocomplete="off" required autofocus />
+        <div class="choices">
+          <button id="name-submit" class="main" value="confirm"></button>
+          <button value="" formnovalidate>ביטול</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="delete-dialog" aria-labelledby="delete-title">
+      <form method="dialog">
+        <h2 id="delete-title"></h2>
+        <p>אי אפשר לשחזר רמזור שנמחק.</p>
+        <div class="choices">
+          <button value="" autofocus>ביטול</button>
+          <button class="danger" value="confirm">מחק רמזור</button>
+        </div>
+      </form>
+    </dialog>
+
     <template id="light-template">
       <li class="light">
         <div class="signal" aria-hidden="true">
@@ -30,11 +53,15 @@
           <span class="lens green"></span>
         </div>
         <div class="sign">
-          <h2></h2>
+          <h2 dir="auto"></h2>
           <p class="state"></p>
           <code dir="ltr"></code>
         </div>
         <button class="change" type="button"></button>
+        <div class="extra">
+          <button class="rename" type="button">שנה שם</button>
+          <button class="delete" type="button">מחק</button>
+        </div>
       </li>
     </template>
   </body>

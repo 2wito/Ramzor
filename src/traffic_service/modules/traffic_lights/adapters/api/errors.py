@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from .....shared.http_errors import error_response
 from ...domain.errors import (
     ConcurrentStateChange,
+    InvalidName,
     InvalidStateTransition,
     TrafficLightError,
     TrafficLightNotFound,
@@ -13,6 +14,7 @@ from ...domain.errors import (
 
 HTTP_ERRORS: dict[type[TrafficLightError], tuple[int, str]] = {
     TrafficLightNotFound: (status.HTTP_404_NOT_FOUND, "traffic_light_not_found"),
+    InvalidName: (status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_name"),
     InvalidStateTransition: (status.HTTP_409_CONFLICT, "invalid_state_transition"),
     ConcurrentStateChange: (status.HTTP_409_CONFLICT, "concurrent_state_change"),
 }

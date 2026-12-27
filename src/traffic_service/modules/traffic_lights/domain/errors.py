@@ -19,6 +19,14 @@ class TrafficLightNotFound(TrafficLightError):
         super().__init__(f"Traffic light {light_id} was not found")
 
 
+class InvalidName(TrafficLightError):
+    def __init__(self, max_length: int) -> None:
+        super().__init__(
+            f"A name must have 1 to {max_length} characters, "
+            "with something visible and no line breaks"
+        )
+
+
 class InvalidStateTransition(TrafficLightError):
     def __init__(self, current: LightState, target: LightState) -> None:
         self.current = current

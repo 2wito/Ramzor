@@ -21,7 +21,8 @@ python -m venv .venv
 .venv\Scripts\python -m uvicorn --factory traffic_service.main:create_app
 ```
 
-Interactive documentation: <http://127.0.0.1:8000/docs>
+- Web page (Hebrew): <http://127.0.0.1:8000>
+- Interactive API documentation: <http://127.0.0.1:8000/docs>
 
 The database is created at `traffic.db` in the current folder. To use another file, set
 `TRAFFIC_DB_PATH` before starting. Its folder must already exist.
@@ -75,7 +76,8 @@ src/traffic_service/
     ├── application/        use cases and the repository port
     └── adapters/
         ├── api/            FastAPI and Pydantic
-        └── sqlite/         repository implementation
+        ├── sqlite/         repository implementation
+        └── web/            static page that uses the HTTP API
 ```
 
 - **Replace the database:** implement `TrafficLightRepository`, add the class to

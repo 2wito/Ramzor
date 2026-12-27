@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "traffic-service",
+      "runtimeExecutable": ".venv/Scripts/python",
+      "runtimeArgs": ["-m", "uvicorn", "--factory", "traffic_service.main:create_app", "--port", "8000"],
+      "port": 8000
+    }
+  ]
+}

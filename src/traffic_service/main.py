@@ -13,6 +13,7 @@ from .modules.traffic_lights.adapters.sqlite.repository import (
     SqliteTrafficLightRepository,
 )
 from .modules.traffic_lights.adapters.sqlite.schema import create_schema
+from .modules.traffic_lights.adapters.web.routes import register_web_ui
 from .modules.traffic_lights.application.service import TrafficLightService
 from .shared.http_errors import register_common_error_handlers
 from .shared.sqlite import prepare_database
@@ -26,6 +27,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
 
     app = FastAPI(title="Smart Traffic Lights")
     app.include_router(create_router(service))
+    register_web_ui(app)
     register_common_error_handlers(app)
     register_traffic_light_error_handlers(app)
     return app

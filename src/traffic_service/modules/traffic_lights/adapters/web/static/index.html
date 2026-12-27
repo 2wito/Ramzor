@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>רמזורים</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/static/styles.css" />
+    <script src="/static/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <h1>רמזורים</h1>
+      <button id="add" class="add" type="button">הוסף רמזור</button>
+    </header>
+
+    <p id="message" class="message" role="status"></p>
+
+    <main>
+      <p id="empty" class="empty" hidden>אין עדיין רמזורים. הרמזור הראשון שתוסיף יתחיל באדום.</p>
+      <ul id="street" class="street"></ul>
+    </main>
+
+    <template id="light-template">
+      <li class="light">
+        <div class="signal" aria-hidden="true">
+          <span class="lens red"></span>
+          <span class="lens yellow"></span>
+          <span class="lens green"></span>
+        </div>
+        <div class="sign">
+          <h2></h2>
+          <p class="state"></p>
+          <code dir="ltr"></code>
+        </div>
+        <button class="change" type="button"></button>
+      </li>
+    </template>
+  </body>
+</html>

@@ -1,0 +1,127 @@
+"""Behavior specific to the SQLite adapter."""
+
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from threading import Barrier
+
+import pytest
+
+from traffic_service.modules.traffic_lights.adapters.sqlite.repository import (
+    SqliteTrafficLightRepository,
+)
+from traffic_service.modules.traffic_lights.adapters.sqlite.schema import create_schema
+from traffic_service.modules.traffic_lights.application.service import (
+    TrafficLightService,
+)
+from traffic_service.modules.traffic_lights.domain.errors import (
+    ConcurrentStateChange,
+    InvalidStateTransition,
+)
+from traffic_service.modules.traffic_lights.domain.models import (
+    LightState,
+    TrafficLight,
+)
+from traffic_service.shared.errors import StorageError
+from traffic_service.shared.sqlite import open_connection
+
+
+@pytest.fixture
+def db_path(tmp_path):
+    path = tmp_path / "lights.db"
+    create_schema(path)
+    return path
+
+
+def insert_raw(path, light_id, state, *, skip_checks=False) -> None:
+    with closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute(f"PRAGMA ignore_check_constraints = {int(skip_checks)}")
+        connection.execute(
+            "INSERT INTO traffic_lights (id, state) VALUES (?, ?)", (light_id, state)
+        )
+
+
+def test_data_survives_reopening_and_repeated_schema_setup(db_path) -> None:
+    light = TrafficLight.create()
+    SqliteTrafficLightRepository(db_path).add(light)
+
+    create_schema(db_path)
+
+    assert SqliteTrafficLightRepository(db_path).get(light.id) == light
+
+
+@pytest.mark.parametrize("state", ["blue", "RED", "", None])
+def test_database_rejects_unknown_color(db_path, state) -> None:
+    with pytest.raises(sqlite3.IntegrityError):
+        insert_raw(db_path, str(TrafficLight.create().id), state)
+
+
+@pytest.mark.parametrize(
+    ("light_id", "state"),
+    [("not-a-uuid", "red"), ("7f2c1c7e-3c39-4a53-9d0e-0a4a3f1f8a10", "blue")],
+)
+def test_corrupt_row_is_reported(db_path, light_id, state) -> None:
+    insert_raw(db_path, light_id, state, skip_checks=True)
+
+    with pytest.raises(StorageError):
+        SqliteTrafficLightRepository(db_path).list_all()
+
+
+def test_missing_table_is_a_storage_error(tmp_path) -> None:
+    with pytest.raises(StorageError):
+        SqliteTrafficLightRepository(tmp_path / "empty.db").list_all()
+
+
+def test_unreachable_database_is_a_storage_error(tmp_path) -> None:
+    with pytest.raises(StorageError):
+        create_schema(tmp_path / "missing" / "lights.db")
+
+
+def test_file_that_is_not_a_database_is_a_storage_error(tmp_path) -> None:
+    path = tmp_path / "notes.db"
+    path.write_text("this is not a database" * 100)
+
+    with pytest.raises(StorageError):
+        create_schema(path)
+
+
+def test_failed_operation_is_rolled_back(db_path) -> None:
+    light = TrafficLight.create()
+
+    with pytest.raises(RuntimeError), open_connection(db_path) as connection:
+        connection.execute(
+            "INSERT INTO traffic_lights (id, state) VALUES (?, ?)",
+            (str(light.id), light.state.value),
+        )
+        raise RuntimeError("failure before commit")
+
+    assert SqliteTrafficLightRepository(db_path).list_all() == []
+
+
+def test_connections_are_closed(db_path) -> None:
+    with open_connection(db_path) as connection:
+        pass
+
+    with pytest.raises(sqlite3.ProgrammingError):
+        connection.execute("SELECT 1")
+
+
+def test_only_one_simultaneous_change_succeeds(db_path) -> None:
+    service = TrafficLightService(SqliteTrafficLightRepository(db_path))
+    light = service.create()
+    workers = 8
+    barrier = Barrier(workers)
+
+    def turn_green(_: int) -> bool:
+        barrier.wait()
+        try:
+            service.change_state(light.id, LightState.GREEN)
+        except (ConcurrentStateChange, InvalidStateTransition):
+            return False
+        return True
+
+    with ThreadPoolExecutor(workers) as executor:
+        results = list(executor.map(turn_green, range(workers)))
+
+    assert results.count(True) == 1
+    assert service.get(light.id).state is LightState.GREEN

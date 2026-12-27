@@ -7,6 +7,8 @@ from pathlib import Path
 
 from .errors import StorageError
 
+LOCK_TIMEOUT_SECONDS = 15
+
 
 @contextmanager
 def open_connection(path: Path) -> Iterator[sqlite3.Connection]:
@@ -15,7 +17,17 @@ def open_connection(path: Path) -> Iterator[sqlite3.Connection]:
     Every call opens a new connection, so ":memory:" databases are not supported.
     """
     try:
-        with closing(sqlite3.connect(path)) as connection, connection:
+        connection = sqlite3.connect(path, timeout=LOCK_TIMEOUT_SECONDS)
+        with closing(connection), connection:
             yield connection
     except sqlite3.Error as error:
         raise StorageError("SQLite operation failed") from error
+
+
+def prepare_database(path: Path) -> None:
+    """Turn on WAL, so bursts of writes queue up and never block reads.
+
+    The setting is stored in the database file.
+    """
+    with open_connection(path) as connection:
+        connection.execute("PRAGMA journal_mode = WAL")

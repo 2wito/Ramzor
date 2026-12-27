@@ -23,7 +23,7 @@ from traffic_service.modules.traffic_lights.domain.models import (
     TrafficLight,
 )
 from traffic_service.shared.errors import StorageError
-from traffic_service.shared.sqlite import open_connection
+from traffic_service.shared.sqlite import open_connection, prepare_database
 
 
 @pytest.fixture
@@ -104,6 +104,28 @@ def test_connections_are_closed(db_path) -> None:
 
     with pytest.raises(sqlite3.ProgrammingError):
         connection.execute("SELECT 1")
+
+
+def test_burst_of_parallel_writes_all_succeed(db_path) -> None:
+    prepare_database(db_path)
+    repository = SqliteTrafficLightRepository(db_path)
+    lights = [TrafficLight.create() for _ in range(200)]
+
+    with ThreadPoolExecutor(32) as executor:
+        list(executor.map(repository.add, lights))
+
+    assert {light.id for light in repository.list_all()} == {x.id for x in lights}
+
+
+def test_reading_works_while_another_connection_writes(db_path) -> None:
+    prepare_database(db_path)
+    repository = SqliteTrafficLightRepository(db_path)
+    light = TrafficLight.create()
+    repository.add(light)
+
+    with closing(sqlite3.connect(db_path)) as writer:
+        writer.execute("BEGIN EXCLUSIVE")
+        assert repository.list_all() == [light]
 
 
 def test_only_one_simultaneous_change_succeeds(db_path) -> None:

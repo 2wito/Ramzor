@@ -14,6 +14,9 @@ from .errors import StorageError
 
 logger = logging.getLogger(__name__)
 
+MAX_REPORTED_PROBLEMS = 5
+MAX_LOCATION_LENGTH = 100
+
 
 class ErrorDetail(BaseModel):
     code: str
@@ -39,12 +42,16 @@ def register_common_error_handlers(app: FastAPI) -> None:
 
 
 def _handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
-    message = "; ".join(_describe(error) for error in exc.errors())
+    problems = exc.errors()
+    parts = [_describe(problem) for problem in problems[:MAX_REPORTED_PROBLEMS]]
+    if len(problems) > MAX_REPORTED_PROBLEMS:
+        parts.append(f"and {len(problems) - MAX_REPORTED_PROBLEMS} more")
+    message = "; ".join(parts)
     return error_response(422, "validation_error", message)
 
 
 def _describe(error: dict) -> str:
-    location = ".".join(str(part) for part in error["loc"])
+    location = ".".join(str(part) for part in error["loc"])[:MAX_LOCATION_LENGTH]
     return f"{location}: {error['msg']}"
 
 

@@ -15,10 +15,12 @@ from .modules.traffic_lights.adapters.sqlite.repository import (
 from .modules.traffic_lights.adapters.sqlite.schema import create_schema
 from .modules.traffic_lights.application.service import TrafficLightService
 from .shared.http_errors import register_common_error_handlers
+from .shared.sqlite import prepare_database
 
 
 def create_app(db_path: Path | None = None) -> FastAPI:
     path = db_path or get_db_path()
+    prepare_database(path)
     create_schema(path)
     service = TrafficLightService(SqliteTrafficLightRepository(path))
 

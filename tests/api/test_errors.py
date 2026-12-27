@@ -88,6 +88,15 @@ def test_malformed_body(client, content) -> None:
     assert_error(response, 422, "validation_error")
 
 
+def test_error_message_stays_short(client) -> None:
+    url = f"{URL}/{create_light(client)['id']}/state"
+    many_fields = {f"field{number}": 1 for number in range(1000)}
+
+    for body in (many_fields, {"x" * 100_000: 1}):
+        message = assert_error(client.patch(url, json=body), 422, "validation_error")
+        assert len(message) < 1000
+
+
 def test_body_that_is_not_utf8(client) -> None:
     response = client.patch(
         f"{URL}/{create_light(client)['id']}/state",

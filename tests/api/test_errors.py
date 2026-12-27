@@ -92,7 +92,7 @@ def test_error_message_stays_short(client) -> None:
     url = f"{URL}/{create_light(client)['id']}/state"
     many_fields = {f"field{number}": 1 for number in range(1000)}
 
-    for body in (many_fields, {"x" * 100_000: 1}):
+    for body in (many_fields, {"x" * 10_000: 1}):
         message = assert_error(client.patch(url, json=body), 422, "validation_error")
         assert len(message) < 1000
 

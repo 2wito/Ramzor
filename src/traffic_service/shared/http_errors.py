@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
-from .errors import StorageError
+from .errors import StorageBusy, StorageError
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +37,7 @@ def error_response(
 def register_common_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, _handle_validation_error)
     app.add_exception_handler(HTTPException, _handle_http_exception)
+    app.add_exception_handler(StorageBusy, _handle_storage_busy)
     app.add_exception_handler(StorageError, _handle_storage_error)
     app.add_exception_handler(Exception, _handle_unexpected_error)
 
@@ -58,6 +59,12 @@ def _describe(error: dict) -> str:
 def _handle_http_exception(_: Request, exc: HTTPException) -> JSONResponse:
     code = HTTPStatus(exc.status_code).name.lower()
     return error_response(exc.status_code, code, str(exc.detail), exc.headers)
+
+
+def _handle_storage_busy(request: Request, _: StorageBusy) -> JSONResponse:
+    logger.warning("Storage busy on %s", request.url.path)
+    message = "The storage is busy, try again"
+    return error_response(503, "storage_busy", message, {"Retry-After": "1"})
 
 
 def _handle_storage_error(request: Request, exc: StorageError) -> JSONResponse:

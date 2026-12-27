@@ -24,13 +24,27 @@ from traffic_service.modules.traffic_lights.domain.models import (
 )
 from traffic_service.shared.errors import StorageError
 from traffic_service.shared.sqlite import open_connection, prepare_database
+from traffic_service.shared.write_queue import SqliteWriteQueue
 
 
 @pytest.fixture
 def db_path(tmp_path):
     path = tmp_path / "lights.db"
+    prepare_database(path)
     create_schema(path)
     return path
+
+
+@pytest.fixture
+def writes(db_path):
+    queue = SqliteWriteQueue(db_path)
+    yield queue
+    queue.close()
+
+
+@pytest.fixture
+def repository(db_path, writes):
+    return SqliteTrafficLightRepository(db_path, writes)
 
 
 def insert_raw(path, light_id, state, *, skip_checks=False) -> None:
@@ -41,13 +55,17 @@ def insert_raw(path, light_id, state, *, skip_checks=False) -> None:
         )
 
 
-def test_data_survives_reopening_and_repeated_schema_setup(db_path) -> None:
+def test_data_survives_reopening_and_repeated_schema_setup(
+    db_path, writes, repository
+) -> None:
     light = TrafficLight.create()
-    SqliteTrafficLightRepository(db_path).add(light)
+    repository.add(light)
+    writes.close()
 
+    prepare_database(db_path)
     create_schema(db_path)
 
-    assert SqliteTrafficLightRepository(db_path).get(light.id) == light
+    assert SqliteTrafficLightRepository(db_path, writes).get(light.id) == light
 
 
 @pytest.mark.parametrize("state", ["blue", "RED", "", None])
@@ -60,16 +78,21 @@ def test_database_rejects_unknown_color(db_path, state) -> None:
     ("light_id", "state"),
     [("not-a-uuid", "red"), ("7f2c1c7e-3c39-4a53-9d0e-0a4a3f1f8a10", "blue")],
 )
-def test_corrupt_row_is_reported(db_path, light_id, state) -> None:
+def test_corrupt_row_is_reported(db_path, repository, light_id, state) -> None:
     insert_raw(db_path, light_id, state, skip_checks=True)
 
     with pytest.raises(StorageError):
-        SqliteTrafficLightRepository(db_path).list_all()
+        repository.list_all()
 
 
-def test_missing_table_is_a_storage_error(tmp_path) -> None:
+def test_missing_table_is_a_storage_error(db_path, repository) -> None:
+    with open_connection(db_path) as connection:
+        connection.execute("DROP TABLE traffic_lights")
+
     with pytest.raises(StorageError):
-        SqliteTrafficLightRepository(tmp_path / "empty.db").list_all()
+        repository.list_all()
+    with pytest.raises(StorageError):
+        repository.add(TrafficLight.create())
 
 
 def test_unreachable_database_is_a_storage_error(tmp_path) -> None:
@@ -85,7 +108,7 @@ def test_file_that_is_not_a_database_is_a_storage_error(tmp_path) -> None:
         create_schema(path)
 
 
-def test_failed_operation_is_rolled_back(db_path) -> None:
+def test_failed_operation_is_rolled_back(db_path, repository) -> None:
     light = TrafficLight.create()
 
     with pytest.raises(RuntimeError), open_connection(db_path) as connection:
@@ -95,7 +118,7 @@ def test_failed_operation_is_rolled_back(db_path) -> None:
         )
         raise RuntimeError("failure before commit")
 
-    assert SqliteTrafficLightRepository(db_path).list_all() == []
+    assert repository.list_all() == []
 
 
 def test_connections_are_closed(db_path) -> None:
@@ -106,9 +129,7 @@ def test_connections_are_closed(db_path) -> None:
         connection.execute("SELECT 1")
 
 
-def test_burst_of_parallel_writes_all_succeed(db_path) -> None:
-    prepare_database(db_path)
-    repository = SqliteTrafficLightRepository(db_path)
+def test_burst_of_parallel_writes_all_succeed(repository) -> None:
     lights = [TrafficLight.create() for _ in range(200)]
 
     with ThreadPoolExecutor(32) as executor:
@@ -117,9 +138,7 @@ def test_burst_of_parallel_writes_all_succeed(db_path) -> None:
     assert {light.id for light in repository.list_all()} == {x.id for x in lights}
 
 
-def test_reading_works_while_another_connection_writes(db_path) -> None:
-    prepare_database(db_path)
-    repository = SqliteTrafficLightRepository(db_path)
+def test_reading_works_while_another_connection_writes(db_path, repository) -> None:
     light = TrafficLight.create()
     repository.add(light)
 
@@ -128,8 +147,8 @@ def test_reading_works_while_another_connection_writes(db_path) -> None:
         assert repository.list_all() == [light]
 
 
-def test_only_one_simultaneous_change_succeeds(db_path) -> None:
-    service = TrafficLightService(SqliteTrafficLightRepository(db_path))
+def test_only_one_simultaneous_change_succeeds(repository) -> None:
+    service = TrafficLightService(repository)
     light = service.create()
     workers = 8
     barrier = Barrier(workers)

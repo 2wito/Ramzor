@@ -14,15 +14,21 @@ from traffic_service.modules.traffic_lights.domain.models import (
     TrafficLight,
 )
 from traffic_service.shared.errors import StorageError
+from traffic_service.shared.sqlite import prepare_database
+from traffic_service.shared.write_queue import SqliteWriteQueue
 
 
 @pytest.fixture(params=["memory", "sqlite"])
 def repository(request, tmp_path):
     if request.param == "memory":
-        return InMemoryTrafficLightRepository()
+        yield InMemoryTrafficLightRepository()
+        return
     path = tmp_path / "lights.db"
+    prepare_database(path)
     create_schema(path)
-    return SqliteTrafficLightRepository(path)
+    writes = SqliteWriteQueue(path)
+    yield SqliteTrafficLightRepository(path, writes)
+    writes.close()
 
 
 def test_added_light_can_be_read(repository) -> None:

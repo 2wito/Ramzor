@@ -25,7 +25,7 @@ def open_connection(path: Path) -> Iterator[sqlite3.Connection]:
 
 
 def prepare_database(path: Path) -> None:
-    """Turn on WAL, so bursts of writes queue up and never block reads.
+    """Turn on WAL, so writes never block reads.
 
     The setting is stored in the database file.
     """

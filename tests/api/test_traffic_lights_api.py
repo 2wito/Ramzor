@@ -105,6 +105,13 @@ def test_data_survives_a_restart(client, db_path) -> None:
         assert restarted.get(URL).json() == [light]
 
 
+def test_shutdown_closes_the_database(db_path) -> None:
+    with TestClient(create_app(db_path)) as client:
+        create_light(client)
+
+    assert [file.name for file in db_path.parent.iterdir()] == [db_path.name]
+
+
 def test_apps_are_isolated(client, tmp_path) -> None:
     create_light(client)
 

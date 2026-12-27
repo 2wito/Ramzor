@@ -40,7 +40,16 @@ $env:TRAFFIC_DB_PATH = "C:\data\lights.db"
 | Get one | `GET /traffic-lights/{id}` | 200 | 404, 422 |
 | Change state | `PATCH /traffic-lights/{id}/state` | 200 | 400, 404, 409, 422 |
 
-Any request can also return 500 if storage fails.
+Any request can also return 429 (too many requests), 500 (storage failure) or, for
+writes, 503 (storage busy, nothing was saved).
+
+Limits:
+
+- 50 requests per second for each client address, with bursts of up to 200. Change it
+  with `TRAFFIC_RATE_LIMIT`; `0` turns it off. Behind a reverse proxy all clients may
+  share one address, so limit there instead.
+- 16 KB for a request body, which must arrive within 10 seconds.
+- Browsers may send changes only from the service's own page.
 
 ```powershell
 $url = "http://127.0.0.1:8000/traffic-lights"
@@ -70,7 +79,7 @@ A modular monolith using ports and adapters. Dependencies point inward, and
 src/traffic_service/
 ├── main.py                 wires everything together
 ├── config.py               environment settings
-├── shared/                 SQLite connections and the common error format
+├── shared/                 SQLite connections, write queue, error format, abuse protection
 └── modules/traffic_lights/
     ├── domain/             entity, color order and business errors
     ├── application/        use cases and the repository port

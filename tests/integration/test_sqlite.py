@@ -82,7 +82,7 @@ def test_corrupt_row_is_reported(db_path, repository, light_id, state) -> None:
     insert_raw(db_path, light_id, state, skip_checks=True)
 
     with pytest.raises(StorageError):
-        repository.list_all()
+        repository.list_page(1000, 0).items
 
 
 def test_missing_table_is_a_storage_error(db_path, repository) -> None:
@@ -90,7 +90,7 @@ def test_missing_table_is_a_storage_error(db_path, repository) -> None:
         connection.execute("DROP TABLE traffic_lights")
 
     with pytest.raises(StorageError):
-        repository.list_all()
+        repository.list_page(1000, 0).items
     with pytest.raises(StorageError):
         repository.add(TrafficLight.create())
 
@@ -118,7 +118,7 @@ def test_failed_operation_is_rolled_back(db_path, repository) -> None:
         )
         raise RuntimeError("failure before commit")
 
-    assert repository.list_all() == []
+    assert repository.list_page(1000, 0).items == []
 
 
 def test_connections_are_closed(db_path) -> None:
@@ -135,7 +135,7 @@ def test_burst_of_parallel_writes_all_succeed(repository) -> None:
     with ThreadPoolExecutor(32) as executor:
         list(executor.map(repository.add, lights))
 
-    assert {light.id for light in repository.list_all()} == {x.id for x in lights}
+    assert {light.id for light in repository.list_page(1000, 0).items} == {x.id for x in lights}
 
 
 def test_reading_works_while_another_connection_writes(db_path, repository) -> None:
@@ -144,7 +144,7 @@ def test_reading_works_while_another_connection_writes(db_path, repository) -> N
 
     with closing(sqlite3.connect(db_path)) as writer:
         writer.execute("BEGIN EXCLUSIVE")
-        assert repository.list_all() == [light]
+        assert repository.list_page(1000, 0).items == [light]
 
 
 def test_only_one_simultaneous_change_succeeds(repository) -> None:

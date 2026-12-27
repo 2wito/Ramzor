@@ -1,6 +1,8 @@
 "use strict";
 
 const API = "/traffic-lights";
+const PAGE_SIZE = 50;
+const MAX_PAGE_SIZE = 100;
 const COLOR_NAMES = { red: "אדום", yellow: "צהוב", green: "ירוק" };
 
 // Mirrors the domain rule, and a test keeps the two equal. The server still decides.
@@ -24,10 +26,14 @@ const street = document.querySelector("#street");
 const empty = document.querySelector("#empty");
 const message = document.querySelector("#message");
 const addButton = document.querySelector("#add");
+const moreButton = document.querySelector("#more");
 const template = document.querySelector("#light-template");
 
 // Counts local changes, so a list requested before a change never overwrites it.
 let changes = 0;
+
+// How many lights exist on the server, including those not shown yet.
+let total = 0;
 
 async function request(path, options) {
   let response;
@@ -73,20 +79,43 @@ function showState(item, state) {
   button.setAttribute("aria-label", `העבר את ${item.dataset.name} ל${next}`);
 }
 
-function showLights(lights) {
+function showPage({ items: lights, total: newTotal }) {
   const shown = new Map([...street.children].map((item) => [item.dataset.id, item]));
   for (const light of lights) {
     const item = shown.get(light.id);
     if (item) showState(item, light.state);
     else addLight(light);
   }
-  empty.hidden = street.children.length > 0;
+  total = newTotal;
+  empty.hidden = total > 0;
+  moreButton.hidden = !hasHiddenLights();
+  moreButton.textContent = `הצג עוד (${street.children.length} מתוך ${total})`;
+}
+
+function hasHiddenLights() {
+  return street.children.length < total;
+}
+
+function requestPage(offset, limit = PAGE_SIZE) {
+  return request(`?limit=${limit}&offset=${offset}`);
 }
 
 async function loadLights() {
   const changesAtStart = changes;
-  const lights = await request("");
-  if (changes === changesAtStart) showLights(lights);
+  const shown = street.children.length;
+  const wanted = hasHiddenLights() ? shown : shown + PAGE_SIZE;
+  const pages = [];
+  for (let offset = 0; offset < wanted; offset += MAX_PAGE_SIZE) {
+    pages.push(await requestPage(offset, Math.min(MAX_PAGE_SIZE, wanted - offset)));
+  }
+  if (changes === changesAtStart) pages.forEach(showPage);
+}
+
+function showMore() {
+  return runAction(moreButton, async () => {
+    showPage(await requestPage(street.children.length));
+    showMessage("");
+  });
 }
 
 async function runAction(button, action) {
@@ -107,10 +136,13 @@ async function runAction(button, action) {
 
 function createLight() {
   return runAction(addButton, async () => {
+    const wasComplete = !hasHiddenLights();
     const light = await request("", { method: "POST" });
-    addLight(light);
-    empty.hidden = true;
-    showMessage(`${street.lastElementChild.dataset.name} נוסף.`);
+    // Continue from what is shown, so lights added elsewhere are not skipped.
+    if (wasComplete) showPage(await requestPage(street.children.length));
+    else showPage(await requestPage(0, 1));
+    const item = [...street.children].find(({ dataset }) => dataset.id === light.id);
+    showMessage(item ? `${item.dataset.name} נוסף.` : "הרמזור נוסף בסוף הרשימה.");
   });
 }
 
@@ -127,5 +159,6 @@ function changeState(item) {
 }
 
 addButton.addEventListener("click", createLight);
+moreButton.addEventListener("click", showMore);
 window.addEventListener("focus", () => loadLights().catch(showError));
 loadLights().catch(showError);

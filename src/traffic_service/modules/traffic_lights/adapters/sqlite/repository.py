@@ -6,6 +6,7 @@ from uuid import UUID
 from .....shared.errors import StorageError
 from .....shared.sqlite import open_connection
 from .....shared.write_queue import SqliteWriteQueue
+from ...application.ports import TrafficLightPage
 from ...domain.models import LightState, TrafficLight
 
 
@@ -29,12 +30,18 @@ class SqliteTrafficLightRepository:
             ).fetchone()
         return None if row is None else _to_light(row)
 
-    def list_all(self) -> list[TrafficLight]:
+    def list_page(self, limit: int, offset: int) -> TrafficLightPage:
         with open_connection(self._path) as connection:
+            # One transaction, so the total always matches the listed lights.
+            connection.execute("BEGIN")
             rows = connection.execute(
-                "SELECT id, state FROM traffic_lights ORDER BY position"
+                "SELECT id, state FROM traffic_lights ORDER BY position LIMIT ? OFFSET ?",
+                (limit, offset),
             ).fetchall()
-        return [_to_light(row) for row in rows]
+            (total,) = connection.execute(
+                "SELECT COUNT(*) FROM traffic_lights"
+            ).fetchone()
+        return TrafficLightPage([_to_light(row) for row in rows], total)
 
     def update(self, light: TrafficLight, expected_state: LightState) -> bool:
         changed_rows = self._writes.run(

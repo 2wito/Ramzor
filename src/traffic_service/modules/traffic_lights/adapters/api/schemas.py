@@ -18,3 +18,10 @@ class TrafficLightResponse(BaseModel):
 
     id: UUID
     state: LightState
+
+
+class TrafficLightPageResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    items: list[TrafficLightResponse]
+    total: int

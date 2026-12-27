@@ -1,13 +1,26 @@
 """HTTP endpoints. They only translate between HTTP and the service."""
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Query, status
 
 from .....shared.http_errors import ErrorResponse
+from ...application.ports import TrafficLightPage
 from ...application.service import TrafficLightService
 from ...domain.models import TrafficLight
-from .schemas import ChangeStateRequest, TrafficLightResponse
+from .schemas import (
+    ChangeStateRequest,
+    TrafficLightPageResponse,
+    TrafficLightResponse,
+)
+
+DEFAULT_PAGE_SIZE = 50
+MAX_PAGE_SIZE = 100
+MAX_OFFSET = 10**9
+
+Limit = Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)]
+Offset = Annotated[int, Query(ge=0, le=MAX_OFFSET)]
 
 NOT_FOUND = {404: {"model": ErrorResponse, "description": "Unknown traffic light"}}
 CONFLICT = {409: {"model": ErrorResponse, "description": "State change not allowed"}}
@@ -23,9 +36,11 @@ def create_router(service: TrafficLightService) -> APIRouter:
     def create_traffic_light() -> TrafficLight:
         return service.create()
 
-    @router.get("", response_model=list[TrafficLightResponse])
-    def list_traffic_lights() -> list[TrafficLight]:
-        return service.list_all()
+    @router.get("", response_model=TrafficLightPageResponse, responses=INVALID)
+    def list_traffic_lights(
+        limit: Limit = DEFAULT_PAGE_SIZE, offset: Offset = 0
+    ) -> TrafficLightPage:
+        return service.list_page(limit, offset)
 
     @router.get(
         "/{light_id}",

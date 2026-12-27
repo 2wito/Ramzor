@@ -53,13 +53,13 @@ def test_get_unknown_light_fails(service) -> None:
 
 
 def test_list_is_empty_at_first(service) -> None:
-    assert service.list_all() == []
+    assert service.list_page(1000, 0).items == []
 
 
 def test_list_returns_every_light(service) -> None:
     created = [service.create(), service.create()]
 
-    assert service.list_all() == created
+    assert service.list_page(1000, 0).items == created
 
 
 def test_change_state_runs_the_full_cycle(service, repository) -> None:
@@ -91,7 +91,7 @@ def test_change_state_of_unknown_light_fails(service, repository) -> None:
     with pytest.raises(TrafficLightNotFound):
         service.change_state(uuid4(), LightState.GREEN)
 
-    assert repository.list_all() == []
+    assert repository.list_page(1000, 0).items == []
 
 
 class RacingRepository(InMemoryTrafficLightRepository):
@@ -111,4 +111,4 @@ def test_concurrent_change_is_not_overwritten() -> None:
     with pytest.raises(ConcurrentStateChange):
         service.change_state(light.id, LightState.GREEN)
 
-    assert repository.list_all()[0].state is LightState.YELLOW
+    assert repository.list_page(1000, 0).items[0].state is LightState.YELLOW

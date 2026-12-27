@@ -1,9 +1,16 @@
 """What the application needs from the outside world."""
 
+from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
 
 from ..domain.models import LightState, TrafficLight
+
+
+@dataclass(frozen=True, slots=True)
+class TrafficLightPage:
+    items: list[TrafficLight]
+    total: int
 
 
 class TrafficLightRepository(Protocol):
@@ -15,8 +22,8 @@ class TrafficLightRepository(Protocol):
     def get(self, light_id: UUID) -> TrafficLight | None:
         """Return the light, or None if it does not exist."""
 
-    def list_all(self) -> list[TrafficLight]:
-        """Return every light in creation order."""
+    def list_page(self, limit: int, offset: int) -> TrafficLightPage:
+        """Return some of the lights in creation order, and how many exist."""
 
     def update(self, light: TrafficLight, expected_state: LightState) -> bool:
         """Atomically save the light only if its stored state is still expected_state.

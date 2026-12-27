@@ -107,6 +107,15 @@ button:disabled {
   list-style: none;
 }
 
+.more {
+  display: block;
+  margin: 3rem auto 0;
+}
+
+.more[hidden] {
+  display: none;
+}
+
 .light {
   display: flex;
   flex-direction: column;

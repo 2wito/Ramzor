@@ -41,7 +41,7 @@ def test_unknown_light(client) -> None:
         change_state(client, light_id, "green"),
     ):
         assert light_id in assert_error(response, 404, "traffic_light_not_found")
-    assert client.get(URL).json() == []
+    assert client.get(URL).json()["items"] == []
 
 
 @pytest.mark.parametrize("state", ["yellow", "red"])
@@ -142,10 +142,10 @@ def test_corrupt_data_is_logged_but_not_exposed(client, db_path, caplog) -> None
 
 
 def test_unexpected_failure_is_not_exposed(db_path, monkeypatch) -> None:
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise RuntimeError("secret detail")
 
-    monkeypatch.setattr(SqliteTrafficLightRepository, "list_all", fail)
+    monkeypatch.setattr(SqliteTrafficLightRepository, "list_page", fail)
 
     with TestClient(create_app(db_path), raise_server_exceptions=False) as client:
         message = assert_error(client.get(URL), 500, "internal_error")

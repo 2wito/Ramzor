@@ -4,7 +4,7 @@ from uuid import UUID
 
 from ..domain.errors import ConcurrentStateChange, TrafficLightNotFound
 from ..domain.models import LightState, TrafficLight
-from .ports import TrafficLightRepository
+from .ports import TrafficLightPage, TrafficLightRepository
 
 
 class TrafficLightService:
@@ -22,8 +22,8 @@ class TrafficLightService:
             raise TrafficLightNotFound(light_id)
         return light
 
-    def list_all(self) -> list[TrafficLight]:
-        return self._repository.list_all()
+    def list_page(self, limit: int, offset: int) -> TrafficLightPage:
+        return self._repository.list_page(limit, offset)
 
     def change_state(self, light_id: UUID, target: LightState) -> TrafficLight:
         current = self.get(light_id)

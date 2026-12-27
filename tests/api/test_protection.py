@@ -81,7 +81,7 @@ def test_client_that_disconnects_mid_body_is_ignored() -> None:
 @pytest.mark.parametrize("origin", ["https://evil.example", "null", "http://testserver:99"])
 def test_write_from_another_site_is_refused(client, origin) -> None:
     assert_error(client.post(URL, headers={"Origin": origin}), 403, "foreign_origin")
-    assert client.get(URL).json() == []
+    assert client.get(URL).json()["items"] == []
 
 
 def test_own_page_and_reads_are_allowed(client) -> None:

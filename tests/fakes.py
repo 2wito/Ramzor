@@ -2,6 +2,7 @@
 
 from uuid import UUID
 
+from traffic_service.modules.traffic_lights.application.ports import TrafficLightPage
 from traffic_service.modules.traffic_lights.domain.models import (
     LightState,
     TrafficLight,
@@ -21,8 +22,9 @@ class InMemoryTrafficLightRepository:
     def get(self, light_id: UUID) -> TrafficLight | None:
         return self._lights.get(light_id)
 
-    def list_all(self) -> list[TrafficLight]:
-        return list(self._lights.values())
+    def list_page(self, limit: int, offset: int) -> TrafficLightPage:
+        lights = list(self._lights.values())
+        return TrafficLightPage(lights[offset : offset + limit], len(lights))
 
     def update(self, light: TrafficLight, expected_state: LightState) -> bool:
         stored = self._lights.get(light.id)

@@ -43,12 +43,23 @@ def test_unknown_light_is_none(repository) -> None:
 
 
 def test_list_keeps_creation_order(repository) -> None:
-    assert repository.list_all() == []
+    assert repository.list_page(1000, 0).items == []
     lights = [TrafficLight.create() for _ in range(20)]
     for light in lights:
         repository.add(light)
 
-    assert repository.list_all() == lights
+    assert repository.list_page(1000, 0).items == lights
+
+
+def test_pages_cover_everything_once(repository) -> None:
+    lights = [TrafficLight.create() for _ in range(7)]
+    for light in lights:
+        repository.add(light)
+
+    pages = [repository.list_page(limit=3, offset=offset) for offset in (0, 3, 6, 9)]
+
+    assert [page.items for page in pages] == [lights[:3], lights[3:6], lights[6:], []]
+    assert {page.total for page in pages} == {7}
 
 
 @pytest.mark.parametrize("state", LightState)
@@ -66,7 +77,7 @@ def test_duplicate_id_is_rejected_and_original_kept(repository) -> None:
     with pytest.raises(StorageError):
         repository.add(TrafficLight(id=light.id, state=LightState.GREEN))
 
-    assert repository.list_all() == [light]
+    assert repository.list_page(1000, 0).items == [light]
 
 
 def test_update_changes_only_the_given_light(repository) -> None:
@@ -76,7 +87,7 @@ def test_update_changes_only_the_given_light(repository) -> None:
     changed = light.change_state(LightState.GREEN)
 
     assert repository.update(changed, expected_state=LightState.RED) is True
-    assert repository.list_all() == [changed, other]
+    assert repository.list_page(1000, 0).items == [changed, other]
 
 
 def test_update_with_stale_state_changes_nothing(repository) -> None:
@@ -92,4 +103,4 @@ def test_update_of_unknown_light_creates_nothing(repository) -> None:
     light = TrafficLight.create()
 
     assert repository.update(light, expected_state=LightState.RED) is False
-    assert repository.list_all() == []
+    assert repository.list_page(1000, 0).items == []

@@ -39,13 +39,45 @@ def test_get_one(client) -> None:
 
 
 def test_list(client) -> None:
-    assert client.get(URL).json() == []
+    assert client.get(URL).json()["items"] == []
     lights = [create_light(client) for _ in range(3)]
 
     response = client.get(URL)
 
     assert response.status_code == 200
-    assert response.json() == lights
+    assert response.json() == {"items": lights, "total": 3}
+
+
+def test_list_in_pages(client) -> None:
+    lights = [create_light(client) for _ in range(5)]
+
+    def page(**params):
+        return client.get(URL, params=params).json()
+
+    assert page(limit=2) == {"items": lights[:2], "total": 5}
+    assert page(limit=2, offset=4) == {"items": lights[4:], "total": 5}
+    assert page(offset=5) == {"items": [], "total": 5}
+    assert page(limit=100, offset=10**9) == {"items": [], "total": 5}
+
+
+def test_default_page_holds_50_lights(client) -> None:
+    for _ in range(51):
+        create_light(client)
+
+    body = client.get(URL).json()
+
+    assert (len(body["items"]), body["total"]) == (50, 51)
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["limit=0", "limit=-1", "limit=101", "limit=x", "limit=", "offset=-1", f"offset={10**30}"],
+)
+def test_invalid_page_is_rejected(client, query) -> None:
+    response = client.get(f"{URL}?{query}")
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
 
 
 def test_change_state_through_the_full_cycle(client) -> None:
@@ -102,7 +134,7 @@ def test_data_survives_a_restart(client, db_path) -> None:
     light = create_light(client)
 
     with TestClient(create_app(db_path)) as restarted:
-        assert restarted.get(URL).json() == [light]
+        assert restarted.get(URL).json()["items"] == [light]
 
 
 def test_shutdown_closes_the_database(db_path) -> None:
@@ -116,4 +148,4 @@ def test_apps_are_isolated(client, tmp_path) -> None:
     create_light(client)
 
     with TestClient(create_app(tmp_path / f"{uuid4()}.db")) as other:
-        assert other.get(URL).json() == []
+        assert other.get(URL).json()["items"] == []
